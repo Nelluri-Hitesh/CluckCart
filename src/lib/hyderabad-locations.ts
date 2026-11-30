@@ -161,3 +161,15 @@ export function findNearestHyderabadLocation(lat: number, lng: number): Hyderaba
   }
   return closest;
 }
+
+const GREATER_HYDERABAD_OUTER_PINS = new Set([
+  "501101", "501203", "501218", "501301", "501401", "501505", "501510", "501512",
+  "502032", "502300", "502307", "502319", "502325", "502334", "509216", "509325",
+]);
+
+/** Returns true for all Hyderabad (500xxx) and Greater Hyderabad metropolitan PIN codes. */
+export function isHyderabadPincode(pincode: string): boolean {
+  const pin = pincode.trim();
+  if (!/^\d{6}$/.test(pin)) return false;
+  return pin.startsWith("500") || GREATER_HYDERABAD_OUTER_PINS.has(pin);
+}

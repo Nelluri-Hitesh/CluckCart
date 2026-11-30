@@ -23,6 +23,7 @@ import { istNow } from "./format";
 import { notify } from "./notify";
 import { CUSTOMER_CANCELLABLE, STATUS_LABEL, TRANSITIONS } from "./order-status";
 import { computeTotals, couponDiscount, deliveryFeeFor, packPrice } from "./pricing";
+import { isHyderabadPincode } from "./hyderabad-locations";
 import { createRazorpayOrder, razorpayConfig, refundRazorpayPayment } from "./razorpay";
 import { getSettings, type Settings } from "./settings";
 import { getAvailableSlots } from "./slots";
@@ -178,10 +179,15 @@ export async function buildQuote(
   let zoneName: string | null = null;
   let baseFee = s.deliveryFee;
   if (input.pincode) {
-    const [zone] = await db.select().from(deliveryZones).where(and(eq(deliveryZones.pincode, input.pincode), eq(deliveryZones.isActive, true))).limit(1);
-    serviceable = !!zone;
-    zoneName = zone?.areaName ?? null;
-    if (zone?.deliveryFee != null) baseFee = zone.deliveryFee;
+    const [zone] = await db.select().from(deliveryZones).where(eq(deliveryZones.pincode, input.pincode)).limit(1);
+    if (zone) {
+      serviceable = zone.isActive;
+      zoneName = zone.isActive ? zone.areaName : null;
+      if (zone.isActive && zone.deliveryFee != null) baseFee = zone.deliveryFee;
+    } else {
+      serviceable = isHyderabadPincode(input.pincode);
+      zoneName = serviceable ? "Hyderabad" : null;
+    }
   }
   const deliveryFee = deliveryFeeFor(subtotal - discount, baseFee, s.freeDeliveryAbove);
   const { tax, total } = computeTotals({ subtotal, discount, deliveryFee, taxPercent: s.taxPercent });
