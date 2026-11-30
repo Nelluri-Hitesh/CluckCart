@@ -20,16 +20,8 @@ export function Navbar({ user }: { user: User }) {
           <Link href="/" aria-label="Chicken Mart home" className="shrink-0">
             <Logo />
           </Link>
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden md:block">
             <LocationPicker />
-            <Link
-              href="/delivery-coverage"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface/60 px-2.5 py-1.5 text-xs font-bold text-ink hover:bg-cream transition"
-              title="Explore Real-time Google Map of Hyderabad delivery areas"
-            >
-              <span>🗺️</span>
-              <span className="hidden xl:inline">Hyderabad Map</span>
-            </Link>
           </div>
           <div className="hidden flex-1 md:block">
             <SearchBox />
@@ -184,18 +176,6 @@ function LocationPicker({ compact = false }: { compact?: boolean }) {
               Clear location
             </button>
           )}
-          <div className="mt-3 border-t border-line pt-2.5">
-            <Link
-              href="/delivery-coverage"
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-between rounded-xl bg-surface px-3 py-2 text-xs font-bold text-ink hover:bg-cream transition"
-            >
-              <span className="flex items-center gap-1.5">
-                <span>🗺️</span> View Hyderabad Live Map
-              </span>
-              <span className="text-brand">Explore →</span>
-            </Link>
-          </div>
         </div>
       )}
     </div>
@@ -235,7 +215,7 @@ function SearchBox() {
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onFocus={() => { setOpen(true); loadCatalog().then(setData).catch(() => {}); }}
+            onFocus={() => { setOpen(true); loadCatalog().then(setData).catch(() => { }); }}
             placeholder="Search for curry cut, boneless, wings…"
             className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted"
             aria-label="Search products"

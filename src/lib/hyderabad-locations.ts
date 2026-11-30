@@ -148,3 +148,16 @@ export const HYDERABAD_LOCATIONS: HyderabadLocation[] = [
     highlights: ["Monolithic Buddha Statue", "Tank Bund Promenade", "Necklace Road", "Secretariat"],
   },
 ];
+
+export function findNearestHyderabadLocation(lat: number, lng: number): HyderabadLocation {
+  let closest = HYDERABAD_LOCATIONS[0];
+  let minDist = Infinity;
+  for (const loc of HYDERABAD_LOCATIONS) {
+    const d = Math.hypot(loc.coords.lat - lat, loc.coords.lng - lng);
+    if (d < minDist) {
+      minDist = d;
+      closest = loc;
+    }
+  }
+  return closest;
+}

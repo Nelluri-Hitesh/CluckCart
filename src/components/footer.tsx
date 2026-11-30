@@ -26,9 +26,8 @@ export function Footer({ settings, categories }: { settings: Settings; categorie
           </ul>
         </div>
         <div>
-          <h4 className="text-sm font-bold uppercase tracking-wider text-white">Account & Delivery</h4>
+          <h4 className="text-sm font-bold uppercase tracking-wider text-white">Account</h4>
           <ul className="mt-4 space-y-2 text-sm">
-            <li><Link className="hover:text-white" href="/delivery-coverage">🗺️ Hyderabad Delivery Map</Link></li>
             <li><Link className="hover:text-white" href="/orders">Track orders</Link></li>
             <li><Link className="hover:text-white" href="/account">Profile & addresses</Link></li>
             <li><Link className="hover:text-white" href="/login">Log in</Link></li>
