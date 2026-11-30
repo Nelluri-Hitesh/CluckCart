@@ -26,7 +26,7 @@ import { computeTotals, couponDiscount, deliveryFeeFor, packPrice } from "./pric
 import { isHyderabadPincode } from "./hyderabad-locations";
 import { createRazorpayOrder, razorpayConfig, refundRazorpayPayment } from "./razorpay";
 import { getSettings, type Settings } from "./settings";
-import { getAvailableSlots } from "./slots";
+import { getSlotByKey } from "./slots";
 import { clean, isUuid } from "./validation";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -259,8 +259,7 @@ export async function createOrder(input: CreateOrderInput) {
     throw new AppError(`Cash on delivery is available up to ₹${settings.codMaxOrder}. Please pay online.`);
   }
 
-  const slots = await getAvailableSlots();
-  const slot = slots.find((s) => s.key === input.slotKey);
+  const slot = await getSlotByKey(input.slotKey);
   if (!slot) throw new AppError("Please choose a delivery slot", 409);
   if (slot.remaining < 1) throw new AppError("That delivery slot is full. Please choose another.", 409);
 

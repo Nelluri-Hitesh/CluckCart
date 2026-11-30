@@ -28,6 +28,13 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
   const [addresses, setAddresses] = useState(initialAddresses);
   const [addressId, setAddressId] = useState(initialAddresses.find((a) => a.isDefault)?.id ?? initialAddresses[0]?.id ?? "");
   const [adding, setAdding] = useState(initialAddresses.length === 0);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const [customDate, setCustomDate] = useState("");
+  const [customSlots, setCustomSlots] = useState<SlotOption[] | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
   const firstSlot = slots.find((s) => s.remaining > 0)?.key ?? "";
   const [slotKey, setSlotKey] = useState(firstSlot);
   const [method, setMethod] = useState<"online" | "cod">("online");
@@ -86,7 +93,62 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
     );
   }
 
-  const grouped = ["Today", "Tomorrow"].map((d) => ({ day: d, slots: slots.filter((s) => s.dayLabel === d) })).filter((g) => g.slots.length);
+  const activeSlots = customSlots ?? slots;
+  const grouped = Array.from(
+    activeSlots.reduce((map, s) => {
+      const list = map.get(s.dayLabel) ?? [];
+      list.push(s);
+      map.set(s.dayLabel, list);
+      return map;
+    }, new Map<string, SlotOption[]>()),
+    ([day, list]) => ({ day, slots: list })
+  );
+  const todayDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const maxCustomDate = new Date(Date.now() + 5.5 * 3600_000 + 30 * 86_400_000).toISOString().slice(0, 10);
+  const selectedSlot = activeSlots.find((s) => s.key === slotKey);
+
+  async function handleCustomDateChange(date: string) {
+    setCustomDate(date);
+    if (!date) {
+      setCustomSlots(null);
+      setSlotKey(slots.find((s) => s.remaining > 0)?.key ?? "");
+      return;
+    }
+    setLoadingSlots(true);
+    try {
+      const res = await fetch(`/api/slots?date=${encodeURIComponent(date)}`);
+      const data = await res.json();
+      const loaded: SlotOption[] = data.slots ?? [];
+      setCustomSlots(loaded);
+      setSlotKey(loaded.find((s) => s.remaining > 0)?.key ?? "");
+    } catch {
+      toast("Could not load slots for that date", "error");
+    } finally {
+      setLoadingSlots(false);
+    }
+  }
+
+  async function deleteAddress(id: string) {
+    setDeletingId(id);
+    try {
+      const res = await fetch(`/api/addresses/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not delete address");
+      const remaining = addresses.filter((a) => a.id !== id);
+      setAddresses(remaining);
+      if (editingId === id) setEditingId(null);
+      if (addressId === id) {
+        const nextId = remaining.find((a) => a.isDefault)?.id ?? remaining[0]?.id ?? "";
+        setAddressId(nextId);
+        if (!remaining.length) setAdding(true);
+      }
+      toast("Address deleted", "ok");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not delete address", "error");
+    } finally {
+      setDeletingId(null);
+    }
+  }
   const codBlocked = quote ? quote.total > codMax : false;
   const blockers: string[] = [];
   if (!shopOpen) blockers.push("The shop is not accepting orders right now");
@@ -143,14 +205,70 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
         <Section n={1} title="Delivery address">
           <div className="grid gap-3 sm:grid-cols-2">
             {addresses.map((a) => (
-              <label key={a.id} className={`cursor-pointer rounded-xl border p-3.5 text-sm transition ${addressId === a.id ? "border-brand bg-brand-soft/60 ring-1 ring-brand" : "border-line hover:border-ink/30"}`}>
-                <input type="radio" name="address" className="sr-only" checked={addressId === a.id} onChange={() => setAddressId(a.id)} />
-                <div className="flex items-center gap-2 font-bold">{a.label}{a.isDefault && <span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Default</span>}</div>
-                <p className="mt-1 text-ink/80">{a.recipientName} · {a.phone}</p>
-                <p className="text-muted">{[a.line1, a.line2, a.area, a.landmark].filter(Boolean).join(", ")}, {a.city} {a.pincode}</p>
-              </label>
+              <div
+                key={a.id}
+                onClick={() => setAddressId(a.id)}
+                className={`cursor-pointer rounded-xl border p-3.5 text-sm transition flex flex-col justify-between ${addressId === a.id ? "border-brand bg-brand-soft/60 ring-1 ring-brand" : "border-line hover:border-ink/30"}`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold">
+                      {a.label}
+                      {a.isDefault && <span className="rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Default</span>}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAdding(false);
+                          setEditingId(a.id);
+                        }}
+                        className="text-brand hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <span className="text-line">|</span>
+                      <button
+                        type="button"
+                        disabled={deletingId === a.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteAddress(a.id);
+                        }}
+                        className="text-red-600 hover:underline disabled:opacity-50 cursor-pointer"
+                      >
+                        {deletingId === a.id ? "Deleting…" : "Delete"}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-ink/80">{a.recipientName} · {a.phone}</p>
+                  <p className="text-muted">{[a.line1, a.line2, a.area, a.landmark].filter(Boolean).join(", ")}, {a.city} {a.pincode}</p>
+                </div>
+              </div>
             ))}
           </div>
+
+          {editingId && (() => {
+            const editingAddress = addresses.find((a) => a.id === editingId);
+            if (!editingAddress) return null;
+            return (
+              <div className="mt-4 rounded-xl border border-line p-4">
+                <h3 className="mb-3 font-bold">Edit address</h3>
+                <AddressForm
+                  initial={editingAddress}
+                  onSaved={(updated) => {
+                    setAddresses((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+                    setAddressId(updated.id);
+                    setEditingId(null);
+                    toast("Address updated", "ok");
+                  }}
+                  onCancel={() => setEditingId(null)}
+                />
+              </div>
+            );
+          })()}
+
           {adding ? (
             <div className="mt-4 rounded-xl border border-line p-4">
               <h3 className="mb-3 font-bold">New address</h3>
@@ -164,9 +282,18 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
                 onCancel={addresses.length ? () => setAdding(false) : undefined}
               />
             </div>
-          ) : (
-            <button onClick={() => setAdding(true)} className="mt-3 text-sm font-semibold text-brand hover:underline">+ Add a new address</button>
-          )}
+          ) : !editingId ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setAdding(true);
+              }}
+              className="mt-3 text-sm font-semibold text-brand hover:underline cursor-pointer"
+            >
+              + Add a new address
+            </button>
+          ) : null}
           {address && (
             <p className="mt-3 text-xs text-muted">Contact for this order: <b className="text-ink">{address.recipientName}</b>, +91 {address.phone}</p>
           )}
@@ -177,15 +304,44 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
 
         {/* Slot */}
         <Section n={2} title="Delivery slot">
-          {grouped.length === 0 ? (
-            <p className="text-sm text-muted">No delivery slots are open right now. Please check back soon.</p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface/60 px-3.5 py-2.5">
+            <div>
+              <p className="text-xs font-bold text-ink">Customize delivery date</p>
+              <p className="text-[11px] text-muted">Pick any date up to 30 days ahead and choose your time slot.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                aria-label="Custom delivery date"
+                min={todayDate}
+                max={maxCustomDate}
+                value={customDate}
+                onChange={(e) => handleCustomDateChange(e.target.value)}
+                className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink outline-none focus:border-brand"
+              />
+              {customDate && (
+                <button
+                  type="button"
+                  onClick={() => handleCustomDateChange("")}
+                  className="text-xs font-semibold text-brand hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          {loadingSlots ? (
+            <p className="text-sm text-muted">Loading delivery slots…</p>
+          ) : grouped.length === 0 ? (
+            <p className="text-sm text-muted">No delivery slots are open for this date. Try another date.</p>
           ) : (
             grouped.map((g) => (
               <div key={g.day} className="mb-3 last:mb-0">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{g.day}</p>
                 <div className="flex flex-wrap gap-2">
                   {g.slots.map((s) => (
-                    <button key={s.key} type="button" disabled={s.remaining < 1} onClick={() => setSlotKey(s.key)} aria-pressed={slotKey === s.key} className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${slotKey === s.key ? "border-brand bg-brand-soft text-brand" : "border-line hover:border-ink/30"}`}>
+                    <button key={s.key} type="button" disabled={s.remaining < 1} onClick={() => setSlotKey(s.key)} aria-pressed={slotKey === s.key} className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer ${slotKey === s.key ? "border-brand bg-brand-soft text-brand" : "border-line hover:border-ink/30"}`}>
                       {s.label}
                       {s.remaining < 1 && <span className="ml-1 text-[10px] font-normal">(full)</span>}
                     </button>
@@ -193,6 +349,11 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
                 </div>
               </div>
             ))
+          )}
+          {selectedSlot && (
+            <p className="mt-3 text-xs text-muted">
+              Selected delivery: <b className="text-ink">{selectedSlot.dayLabel} · {selectedSlot.label}</b>
+            </p>
           )}
         </Section>
 
