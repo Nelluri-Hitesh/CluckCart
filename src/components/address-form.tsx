@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { findNearestHyderabadLocation } from "@/lib/hyderabad-locations";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { HYDERABAD_CENTER, findNearestHyderabadLocation } from "@/lib/hyderabad-locations";
+import { LocationMapPicker } from "./location-map-picker";
 
 export type Address = {
   id: string;
@@ -18,6 +19,18 @@ export type Address = {
   latitude: number | null;
   longitude: number | null;
   isDefault: boolean;
+};
+
+type SearchResult = {
+  placeId: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+  road: string;
+  area: string;
+  city: string;
+  state: string;
+  pincode: string;
 };
 
 export function AddressForm({
@@ -45,12 +58,67 @@ export function AddressForm({
     lng: initial?.longitude ?? null,
   });
 
+  const [currentGps, setCurrentGps] = useState<{ lat: number; lng: number; accuracy: number | null } | null>(null);
+  const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
+  const [showMap, setShowMap] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [autofilling, setAutofilling] = useState(false);
   const [autofillSuccess, setAutofillSuccess] = useState(false);
 
-  // Autofill current location (matches video 2 & screenshot 3)
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+
+  async function reverseGeocodeAndFill(lat: number, lng: number, overwriteLine1IfEmpty = true) {
+    setCoords({ lat, lng });
+
+    let detectedArea = "";
+    let detectedPincode = "";
+    let detectedRoad = "";
+    let detectedCity = "Hyderabad";
+    let detectedState = "Telangana";
+    let displayName = "";
+
+    try {
+      const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        detectedArea = data.area || "";
+        detectedPincode = data.pincode || "";
+        detectedRoad = data.road || "";
+        detectedCity = data.city || "Hyderabad";
+        detectedState = data.state || "Telangana";
+        displayName = data.displayName || "";
+      }
+    } catch {
+      // Fallback handled below
+    }
+
+    // Only use nearest Hyderabad zone if reverse geocoding couldn't determine PIN or area
+    if (!detectedArea || !detectedPincode) {
+      const nearestZone = findNearestHyderabadLocation(lat, lng);
+      if (!detectedArea) detectedArea = nearestZone.name;
+      if (!detectedPincode) detectedPincode = nearestZone.pincode;
+    }
+
+    if (detectedArea) setArea(detectedArea);
+    if (detectedPincode) setPincode(detectedPincode.replace(/\D/g, "").slice(0, 6));
+    if (detectedCity) setCity(detectedCity);
+    if (detectedState) setState(detectedState);
+    if (detectedRoad && overwriteLine1IfEmpty && !line1.trim()) setLine1(detectedRoad);
+    if (displayName) setDetectedAddress(displayName);
+    setAutofillSuccess(true);
+  }
+
   async function autofillLocation() {
     if (!navigator.geolocation) {
       setErr("Location is not supported by your browser or device");
@@ -65,60 +133,61 @@ export function AddressForm({
       async (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
-        setCoords({ lat, lng });
+        const accuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
 
-        let detectedArea = "";
-        let detectedPincode = "";
-        let detectedRoad = "";
-        let detectedCity = "Hyderabad";
-        let detectedState = "Telangana";
-
-        // Try client-side reverse geocoding via Nominatim
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 4000);
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`,
-            { signal: controller.signal }
-          );
-          clearTimeout(timeoutId);
-          if (res.ok) {
-            const data = await res.json();
-            const addr = data.address || {};
-            detectedPincode = addr.postcode || "";
-            detectedArea = addr.suburb || addr.neighbourhood || addr.residential || addr.city_district || "";
-            detectedRoad = addr.road || addr.pedestrian || "";
-            if (addr.city || addr.town) detectedCity = addr.city || addr.town;
-            if (addr.state) detectedState = addr.state;
-          }
-        } catch {
-          // Ignore reverse geocode network error and fall back to local zone calculation
-        }
-
-        // Fallback / refinement with Hyderabad geographic zones
-        const nearestZone = findNearestHyderabadLocation(lat, lng);
-        if (!detectedArea) detectedArea = nearestZone.name;
-        if (!detectedPincode) detectedPincode = nearestZone.pincode;
-
-        if (detectedArea) setArea(detectedArea);
-        if (detectedPincode) setPincode(detectedPincode.replace(/\D/g, "").slice(0, 6));
-        if (detectedCity) setCity(detectedCity);
-        if (detectedState) setState(detectedState);
-        if (detectedRoad && !line1) setLine1(detectedRoad);
-
-        setAutofillSuccess(true);
+        setCurrentGps({ lat, lng, accuracy });
+        setShowMap(true);
+        await reverseGeocodeAndFill(lat, lng, true);
         setAutofilling(false);
       },
       (geoErr) => {
         setAutofilling(false);
         setErr(
           geoErr.code === geoErr.PERMISSION_DENIED
-            ? "Location permission was denied. Please allow location access or fill in manually."
-            : "Could not read GPS location. You can still fill in your address manually."
+            ? "Location permission was denied. Please allow location access, or search / choose your location on the map below."
+            : "Could not read GPS location. You can search or pin your delivery location on the map below."
         );
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
     );
+  }
+
+  function handleSearchChange(val: string) {
+    setSearchQuery(val);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    searchTimerRef.current = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(`/api/geocode/search?q=${encodeURIComponent(trimmed)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSearchResults(data.results || []);
+        }
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 350);
+  }
+
+  function selectSearchResult(r: SearchResult) {
+    setCoords({ lat: r.lat, lng: r.lng });
+    setDetectedAddress(r.displayName);
+    if (r.area) setArea(r.area);
+    if (r.pincode) setPincode(r.pincode);
+    if (r.city) setCity(r.city);
+    if (r.state) setState(r.state);
+    if (r.road && !line1.trim()) setLine1(r.road);
+    setAutofillSuccess(true);
+    setShowMap(true);
+    setSearchResults([]);
+    setSearchQuery(r.displayName);
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -154,6 +223,9 @@ export function AddressForm({
     }
   }
 
+  const mapLat = coords.lat ?? currentGps?.lat ?? HYDERABAD_CENTER.lat;
+  const mapLng = coords.lng ?? currentGps?.lng ?? HYDERABAD_CENTER.lng;
+
   return (
     <form onSubmit={submit} className="space-y-4">
       {err && (
@@ -176,28 +248,101 @@ export function AddressForm({
         ))}
       </div>
 
-      {/* Save time. Autofill your current location banner (matches video 2) */}
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#a2e3eb] bg-gradient-to-r from-[#e7f8fa] to-[#d8f3f6] p-3 sm:px-4 shadow-xs">
+      {/* Save time. Autofill your current location banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#a2e3eb] bg-gradient-to-r from-[#e7f8fa] to-[#d8f3f6] p-3 sm:px-4 shadow-xs">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm">📍</span>
           <span className="text-xs font-bold text-[#0f1111] sm:text-sm truncate">
             Save time. Autofill your current location.
           </span>
         </div>
-        <button
-          type="button"
-          onClick={autofillLocation}
-          disabled={autofilling}
-          className="shrink-0 rounded-full border border-[#d5d9d9] bg-white px-4 py-1.5 text-xs font-bold text-[#0f1111] shadow-sm transition hover:bg-slate-50 active:scale-95 disabled:opacity-60 cursor-pointer"
-        >
-          {autofilling ? "Autofilling…" : "Autofill"}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowMap((v) => !v)}
+            className="rounded-full border border-[#d5d9d9] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0f1111] shadow-sm transition hover:bg-slate-50 active:scale-95 cursor-pointer"
+          >
+            {showMap ? "Hide map" : "Choose on map"}
+          </button>
+          <button
+            type="button"
+            onClick={autofillLocation}
+            disabled={autofilling}
+            className="rounded-full border border-[#d5d9d9] bg-white px-4 py-1.5 text-xs font-bold text-[#0f1111] shadow-sm transition hover:bg-slate-50 active:scale-95 disabled:opacity-60 cursor-pointer"
+          >
+            {autofilling ? "Detecting…" : "Autofill"}
+          </button>
+        </div>
       </div>
 
+      {/* Search & Choose Delivery Location */}
+      <div className="relative">
+        <label className="label">Search or choose delivery location</label>
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder="Search street, hostel, apartment, or area in Hyderabad…"
+            className="input pr-20"
+          />
+          {searching && (
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">
+              Searching…
+            </span>
+          )}
+        </div>
+        {searchResults.length > 0 && (
+          <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-line bg-white shadow-lg divide-y divide-line">
+            {searchResults.map((r) => (
+              <li key={r.placeId}>
+                <button
+                  type="button"
+                  onClick={() => selectSearchResult(r)}
+                  className="w-full px-3.5 py-2.5 text-left text-xs hover:bg-surface transition cursor-pointer"
+                >
+                  <p className="font-semibold text-ink line-clamp-1">{r.displayName}</p>
+                  {(r.area || r.pincode) && (
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {[r.area, r.city, r.pincode].filter(Boolean).join(" • ")}
+                    </p>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Interactive Map Picker */}
+      {showMap && (
+        <LocationMapPicker
+          deliveryLat={mapLat}
+          deliveryLng={mapLng}
+          currentLat={currentGps?.lat}
+          currentLng={currentGps?.lng}
+          currentAccuracy={currentGps?.accuracy}
+          onSelectLocation={(lat, lng) => reverseGeocodeAndFill(lat, lng, false)}
+          onUseCurrentLocation={autofillLocation}
+          locating={autofilling}
+        />
+      )}
+
+      {/* Exact Detected Location Banner */}
       {autofillSuccess && (
-        <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-          <span>✓</span> Location autofilled successfully
-          {coords.lat && <span className="text-muted font-normal">({coords.lat}, {coords.lng})</span>}
+        <div className="rounded-xl bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900 space-y-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+            <span>✓ Delivery location set</span>
+            {coords.lat && coords.lng && (
+              <span className="font-mono text-[11px] font-normal text-emerald-700">
+                {coords.lat}, {coords.lng}
+                {currentGps?.accuracy ? ` (±${currentGps.accuracy}m)` : ""}
+              </span>
+            )}
+          </div>
+          {detectedAddress && (
+            <p className="text-[11px] text-emerald-800 leading-snug">{detectedAddress}</p>
+          )}
         </div>
       )}
 
@@ -298,7 +443,7 @@ export function AddressForm({
         </div>
       </div>
 
-      {/* Submit / Cancel Actions (bottom of form matching screenshot 3) */}
+      {/* Submit / Cancel Actions */}
       <div className="flex gap-2 pt-2">
         <button className="btn-primary" disabled={busy}>
           {busy ? "Saving…" : "Save address"}
