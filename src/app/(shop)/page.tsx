@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { coupons } from "@/db/schema";
 import { CopyCode } from "@/components/copy-code";
 import { LeafIcon, ShieldIcon, TruckIcon, ClockIcon } from "@/components/icons";
+import { HyderabadMap } from "@/components/hyderabad-map";
 import { ProductCard } from "@/components/product-card";
 import { ScrollRow, SectionHeader } from "@/components/scroll-row";
 import { getCategories, getProducts, type ProductDTO } from "@/lib/catalog";
@@ -112,6 +113,31 @@ export default async function HomePage() {
       <Row title="Deals & discounts" subtitle="Biggest savings today" items={deals} href="/products?offers=1" />
       <Row title="Recommended for you" items={recommended} href="/products" />
       <Row title="Recently added" items={recent} href="/products?sort=newest" />
+
+      {/* Live Hyderabad Delivery Coverage Map */}
+      <section className="mx-auto mt-14 max-w-7xl px-4">
+        <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
+              📍 Real-Time Geographical Coverage
+            </span>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+              Delivering Across Hyderabad & Beyond
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Interactive Google Map covering HITEC City, Gachibowli, Madhapur, Jubilee Hills, Banjara Hills, Charminar, Secunderabad & Hyderabad Airport.
+            </p>
+          </div>
+          <Link
+            href="/delivery-coverage"
+            className="inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
+          >
+            Open Full Screen Map →
+          </Link>
+        </div>
+
+        <HyderabadMap height="540px" />
+      </section>
 
       {/* Trust */}
       <section className="mx-auto mt-14 max-w-7xl px-4">

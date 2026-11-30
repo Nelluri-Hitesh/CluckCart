@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { HyderabadMap } from "./hyderabad-map";
 
 export type Address = {
   id: string;
@@ -32,6 +33,7 @@ export function AddressForm({
 }) {
   const [label, setLabel] = useState(initial?.label ?? "Home");
   const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: initial?.latitude ?? null, lng: initial?.longitude ?? null });
+  const [showMap, setShowMap] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -110,10 +112,25 @@ export function AddressForm({
           <input name="pincode" required inputMode="numeric" maxLength={6} defaultValue={initial?.pincode} className="input" autoComplete="postal-code" />
         </div>
       </div>
-      <div className="flex items-center gap-3 text-sm">
-        <button type="button" onClick={locate} className="btn-outline py-2 text-xs">📍 Pin my location (helps our rider)</button>
-        {coords.lat != null && <span className="text-xs font-medium text-emerald-700">Location saved</span>}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <button type="button" onClick={locate} className="btn-outline py-2 text-xs">📍 Use current GPS</button>
+        <button type="button" onClick={() => setShowMap((s) => !s)} className="btn-outline py-2 text-xs">
+          {showMap ? "Hide Map" : "🗺️ Select on Hyderabad Map"}
+        </button>
+        {coords.lat != null && <span className="text-xs font-semibold text-emerald-700">✓ Location pinned ({coords.lat.toFixed(4)}, {coords.lng?.toFixed(4)})</span>}
       </div>
+      {showMap && (
+        <div className="rounded-2xl border border-line p-2 bg-surface">
+          <p className="mb-2 text-xs font-semibold text-muted">Click any Hyderabad area to set coordinates for your address:</p>
+          <HyderabadMap
+            height="260px"
+            showCoverageStats={false}
+            onSelectLocation={(loc) => {
+              setCoords(loc.coords);
+            }}
+          />
+        </div>
+      )}
       <div className="flex gap-2 pt-1">
         <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save address"}</button>
         {onCancel && <button type="button" onClick={onCancel} className="btn-outline">Cancel</button>}
