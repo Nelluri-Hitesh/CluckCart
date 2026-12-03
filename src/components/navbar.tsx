@@ -114,71 +114,29 @@ function MenuLink({ href, label }: { href: string; label: string }) {
 }
 
 function LocationPicker({ compact = false }: { compact?: boolean }) {
-  const { loc, setLoc } = useLocation();
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
-  async function check(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await fetch(`/api/service-check?pincode=${encodeURIComponent(pin)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      if (data.serviceable) {
-        setLoc({ pincode: pin, area: data.area });
-        toast(`Great! We deliver to ${data.area}`);
-        setOpen(false);
-      } else {
-        setMsg(`Sorry, we don't deliver to ${pin} yet. We're expanding across Hyderabad soon.`);
-      }
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Could not check this PIN code");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { loc } = useLocation();
 
   return (
-    <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex max-w-[11rem] items-center gap-1.5 rounded-xl px-2 py-1.5 text-left hover:bg-surface md:max-w-[15rem]" aria-label="Choose delivery location">
-        <PinIcon className="shrink-0 text-brand" size={compact ? 18 : 20} />
-        {!compact && (
-          <span className="min-w-0 leading-tight">
-            <span className="block text-[11px] font-medium text-muted">Deliver to</span>
-            <span className="block truncate text-sm font-bold">{loc ? `${loc.area} · ${loc.pincode}` : "Select location"}</span>
-          </span>
-        )}
-        {compact && <span className="max-w-[5.5rem] truncate text-xs font-bold">{loc ? loc.pincode : "Location"}</span>}
-        <ChevronDown size={14} className="shrink-0 text-muted" />
-      </button>
-      {open && (
-        <div className="anim-pop absolute left-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-4 shadow-xl">
-          <h3 className="font-bold">Where should we deliver?</h3>
-          <p className="mt-0.5 text-xs text-muted">Enter your PIN code to check delivery in Hyderabad.</p>
-          <form onSubmit={check} className="mt-3 flex gap-2">
-            <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="e.g. 500081" className="input" aria-label="PIN code" autoFocus />
-            <button className="btn-primary" disabled={pin.length !== 6 || busy}>{busy ? "…" : "Check"}</button>
-          </form>
-          {msg && <p className="mt-2 text-xs font-medium text-red-600">{msg}</p>}
-          {loc && (
-            <button onClick={() => { setLoc(null); setOpen(false); }} className="mt-3 text-xs font-semibold text-muted underline">
-              Clear location
-            </button>
+    <Link
+      href="/location"
+      className="flex max-w-[12rem] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left transition hover:bg-surface md:max-w-[16rem]"
+      aria-label="Choose delivery location on map"
+    >
+      <PinIcon className="shrink-0 text-emerald-700" size={compact ? 18 : 20} />
+      {!compact && (
+        <span className="min-w-0 leading-tight">
+          {loc ? (
+            <>
+              <span className="block text-[11px] font-medium text-muted">Delivery location</span>
+              <span className="block truncate text-sm font-bold text-ink">{loc.area} · {loc.pincode}</span>
+            </>
+          ) : (
+            <span className="block truncate text-sm font-bold text-ink">Delivery location</span>
           )}
-        </div>
+        </span>
       )}
-    </div>
+      {compact && <span className="max-w-[6rem] truncate text-xs font-bold text-ink">{loc ? loc.pincode : "Delivery"}</span>}
+    </Link>
   );
 }
 

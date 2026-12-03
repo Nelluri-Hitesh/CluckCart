@@ -374,15 +374,15 @@ export async function createOrder(input: CreateOrderInput) {
 export type PaymentInit =
   | { mode: "demo"; orderId: string; orderNumber: string; amount: number }
   | {
-      mode: "test" | "live";
-      orderId: string;
-      orderNumber: string;
-      amount: number;
-      keyId: string;
-      razorpayOrderId: string;
-      currency: string;
-      prefill: { name: string; contact: string };
-    };
+    mode: "test" | "live";
+    orderId: string;
+    orderNumber: string;
+    amount: number;
+    keyId: string;
+    razorpayOrderId: string;
+    currency: string;
+    prefill: { name: string; contact: string };
+  };
 
 export async function initiatePayment(orderId: string, userId: string): Promise<PaymentInit> {
   const [order] = await db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.userId, userId))).limit(1);
