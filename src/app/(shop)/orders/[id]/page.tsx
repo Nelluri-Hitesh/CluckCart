@@ -53,8 +53,13 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <span className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ${statusTone[order.status]}`}>{STATUS_LABEL[order.status]}</span>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <OrderActions orderId={order.id} canCancel={CUSTOMER_CANCELLABLE.includes(order.status)} canPay={unpaidOnline} />
+        {!cancelled && (
+          <Link href={`/orders/${order.id}/track`} className="btn-outline">
+            🛵 Track delivery boy on map
+          </Link>
+        )}
       </div>
 
       {/* Tracking */}
@@ -132,6 +137,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {order.notes && <p className="mt-1 text-muted">Note: {order.notes}</p>}
         </div>
       </section>
+
+      <div className="mt-6 flex justify-center">
+        <Link href="/account" className="btn-primary px-8 py-3">
+          Go to User Dashboard
+        </Link>
+      </div>
     </div>
   );
 }

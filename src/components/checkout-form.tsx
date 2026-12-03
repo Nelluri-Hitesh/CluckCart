@@ -183,11 +183,11 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
       const id = data.order.id as string;
       if (data.payment) {
         const result = await pay.start(data.payment);
-        router.push(`/orders/${id}?${result === "success" ? "placed=1" : `payment=${result}`}`);
+        router.push(result === "success" ? `/orders/${id}/track?placed=1` : `/orders/${id}?payment=${result}`);
       } else if (data.paymentError) {
         router.push(`/orders/${id}?payment=failed`);
       } else {
-        router.push(`/orders/${id}?placed=1`);
+        router.push(`/orders/${id}/track?placed=1`);
       }
       router.refresh();
     } catch (e) {
