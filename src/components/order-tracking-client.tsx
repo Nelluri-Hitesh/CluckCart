@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { STATUS_FLOW, STATUS_LABEL, statusTone, type OrderStatus } from "@/lib/order-status";
+import { STATUS_FLOW, STATUS_LABEL, statusTone } from "@/lib/order-status";
 import { DeliveryTrackingMap } from "./delivery-tracking-map";
+
+type OrderStatus = keyof typeof statusTone;
 
 type Props = {
   orderId: string;
