@@ -58,7 +58,7 @@ export function OrderTrackingClient({
   }, [orderId]);
 
   const flow = STATUS_FLOW.filter((s) => paymentMethod === "online" || s !== "payment_confirmed");
-  const currentIdx = Math.max(0, flow.indexOf(status));
+  const currentIdx = Math.max(0, (flow as readonly string[]).indexOf(status));
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
