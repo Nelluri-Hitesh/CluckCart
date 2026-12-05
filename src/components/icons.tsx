@@ -76,6 +76,9 @@ export const LeafIcon = (p: P) => (
 export const FilterIcon = (p: P) => (
   <Svg {...p}><path d="M4 6h16M7 12h10M10 18h4" /></Svg>
 );
+export const BellIcon = (p: P) => (
+  <Svg {...p}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></Svg>
+);
 
 export function Logo({ light = false, size = 32 }: { light?: boolean; size?: number }) {
   return (

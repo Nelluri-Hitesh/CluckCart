@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { STATUS_FLOW, STATUS_LABEL, statusTone } from "@/lib/order-status";
 import { DeliveryTrackingMap } from "./delivery-tracking-map";
+import { useToast } from "./providers";
 
 type OrderStatus = keyof typeof statusTone;
 
@@ -40,6 +41,15 @@ export function OrderTrackingClient({
 }: Props) {
   const [status, setStatus] = useState<OrderStatus>(initialStatus);
   const [rider, setRider] = useState(initialRider);
+  const toast = useToast();
+
+  // Show notification popup when arriving right after placing an order
+  useEffect(() => {
+    if (placed && initialStatus !== "cancelled") {
+      toast(`Order ${orderNumber} placed! Live delivery tracking is active.`, "ok");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Poll live order status & rider assignment every 10 seconds
   useEffect(() => {

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { Settings } from "@/lib/settings";
 import { Logo } from "./icons";
 
@@ -8,6 +11,8 @@ function fmt12(t: string) {
 }
 
 export function Footer({ settings, categories }: { settings: Settings; categories: { name: string; slug: string }[] }) {
+  const pathname = usePathname();
+  if (pathname !== "/") return null;
   return (
     <footer className="mt-16 bg-forest-dark text-white/80">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 md:grid-cols-4">

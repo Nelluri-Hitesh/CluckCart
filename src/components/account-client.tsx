@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AddressForm, type Address } from "./address-form";
@@ -12,26 +13,89 @@ async function send(url: string, method: string, body?: unknown) {
   return data;
 }
 
+export function AccountActions({ name, phone }: { name: string; phone: string }) {
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function logoutAndGo(target: string, action: string) {
+    setBusy(action);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      window.location.href = target;
+    }
+  }
+
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wide text-muted">Signed in as</p>
+        <p className="text-lg font-extrabold text-ink">{name}</p>
+        <p className="text-xs text-muted">+91 {phone}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href="/orders" className="btn-outline">
+          My orders
+        </Link>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => logoutAndGo("/register", "add")}
+          className="btn-primary cursor-pointer"
+        >
+          {busy === "add" ? "Opening…" : "+ Add another account"}
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => logoutAndGo("/login", "switch")}
+          className="btn-outline cursor-pointer"
+        >
+          {busy === "switch" ? "Switching…" : "Switch account"}
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => logoutAndGo("/", "logout")}
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+        >
+          {busy === "logout" ? "Logging out…" : "Log out"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ProfileForm({ name, email, phone }: { name: string; email: string | null; phone: string }) {
   const toast = useToast();
   const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setBusy(true);
     const f = new FormData(e.currentTarget);
     try {
-      await send("/api/profile", "PUT", { name: f.get("name"), email: f.get("email") });
+      await send("/api/profile", "PUT", { name: f.get("name"), phone: f.get("phone"), email: f.get("email") });
       toast("Profile updated");
       router.refresh();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed", "error");
+    } finally {
+      setBusy(false);
     }
   }
   return (
     <form onSubmit={submit} className="space-y-3">
       <div><label className="label">Full name</label><input name="name" defaultValue={name} required className="input" /></div>
-      <div><label className="label">Mobile number</label><input value={`+91 ${phone}`} disabled className="input bg-surface" /></div>
-      <div><label className="label">Email</label><input name="email" type="email" defaultValue={email ?? ""} className="input" /></div>
-      <button className="btn-primary">Save profile</button>
+      <div>
+        <label className="label">Mobile number</label>
+        <div className="flex items-center gap-2">
+          <span className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-semibold text-muted">+91</span>
+          <input name="phone" defaultValue={phone} required inputMode="numeric" maxLength={10} className="input" />
+        </div>
+      </div>
+      <div><label className="label">Email</label><input name="email" type="email" defaultValue={email ?? ""} placeholder="you@example.com" className="input" /></div>
+      <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
     </form>
   );
 }

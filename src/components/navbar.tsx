@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ProductDTO } from "@/lib/catalog";
 import { inr } from "@/lib/format";
-import { BagIcon, CartIcon, ChevronDown, Logo, PinIcon, SearchIcon, UserIcon, XIcon } from "./icons";
-import { useCart, useLocation, useToast } from "./providers";
+import { BagIcon, BellIcon, CartIcon, Logo, PinIcon, SearchIcon, UserIcon, XIcon } from "./icons";
+import { useCart, useLocation } from "./providers";
 
 type Cat = { id: string; name: string; slug: string; imageUrl: string | null };
 type User = { name: string; role: string } | null;
@@ -31,6 +31,7 @@ export function Navbar({ user }: { user: User }) {
               <LocationPicker compact />
             </div>
             <AccountMenu user={user} />
+            <NotificationBell user={user} />
             <button
               onClick={() => cart.setDrawerOpen(true)}
               className="relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-surface"
@@ -52,16 +53,49 @@ export function Navbar({ user }: { user: User }) {
   );
 }
 
-function AccountMenu({ user }: { user: User }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
+function NotificationBell({ user }: { user: User }) {
+  const [unread, setUnread] = useState(0);
 
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/notifications", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.notifications) return;
+        const count = (data.notifications as { readAt: string | null }[]).filter((n) => !n.readAt).length;
+        setUnread(count);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  return (
+    <Link
+      href="/notifications"
+      onClick={() => {
+        if (unread > 0) {
+          setUnread(0);
+          fetch("/api/notifications", { method: "POST" }).catch(() => {});
+        }
+      }}
+      className="relative flex items-center justify-center rounded-xl p-2 text-ink hover:bg-surface"
+      aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+      title="Notifications"
+    >
+      <BellIcon size={20} />
+      {unread > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+          {unread > 9 ? "9+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+function AccountMenu({ user }: { user: User }) {
   if (!user) {
     return (
       <div className="flex items-center gap-1">
@@ -70,45 +104,19 @@ function AccountMenu({ user }: { user: User }) {
       </div>
     );
   }
-  const first = user.name.split(" ")[0];
-  return (
-    <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-semibold hover:bg-surface" aria-haspopup="menu" aria-expanded={open}>
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand"><UserIcon size={16} /></span>
-        <span className="hidden max-w-24 truncate sm:inline">{first}</span>
-        <ChevronDown size={14} />
-      </button>
-      {open && (
-        <div role="menu" className="anim-pop absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-xl">
-          {user.role === "admin" && <MenuLink href="/admin" label="Admin dashboard" />}
-          {user.role === "delivery" && <MenuLink href="/delivery" label="Delivery app" />}
-          {user.role === "customer" && (
-            <>
-              <MenuLink href="/orders" label="My orders" />
-              <MenuLink href="/account" label="Profile & addresses" />
-            </>
-          )}
-          <button
-            className="block w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-surface"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" });
-              setOpen(false);
-              router.push("/");
-              router.refresh();
-            }}
-          >
-            Log out
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
-function MenuLink({ href, label }: { href: string; label: string }) {
+  const first = user.name.split(" ")[0];
+  const href = user.role === "admin" ? "/admin" : user.role === "delivery" ? "/delivery" : "/account";
+
   return (
-    <Link href={href} role="menuitem" className="block px-4 py-2.5 text-sm font-medium hover:bg-surface">
-      {label}
+    <Link
+      href={href}
+      className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-semibold hover:bg-surface"
+      aria-label="Open profile page"
+      title="Profile & account settings"
+    >
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand"><UserIcon size={16} /></span>
+      <span className="hidden max-w-28 truncate sm:inline">{first}</span>
     </Link>
   );
 }

@@ -181,12 +181,17 @@ export function CheckoutForm({ user, addresses: initialAddresses, slots, codMax,
       if (!res.ok) throw new Error(data.error || "Could not place order");
       cart.clear();
       const id = data.order.id as string;
+      const orderNumber = data.order.orderNumber as string | undefined;
       if (data.payment) {
         const result = await pay.start(data.payment);
+        if (result === "success") {
+          toast(`Order ${orderNumber ?? ""} placed! Track your delivery.`, "ok");
+        }
         router.push(result === "success" ? `/orders/${id}/track?placed=1` : `/orders/${id}?payment=${result}`);
       } else if (data.paymentError) {
         router.push(`/orders/${id}?payment=failed`);
       } else {
+        toast(`Order ${orderNumber ?? ""} placed! Track your delivery.`, "ok");
         router.push(`/orders/${id}/track?placed=1`);
       }
       router.refresh();

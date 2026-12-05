@@ -5,6 +5,7 @@ import { clientIp, handler, json, rateLimit, readJson } from "@/lib/api";
 import { AppError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { createSession, setSessionCookie } from "@/lib/session";
+import { syncUserToSupabaseAuth } from "@/lib/supabase/sync-auth";
 import { clean, normalizeEmail, normalizePhone, passwordProblem } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -36,5 +37,13 @@ export const POST = handler(async (req) => {
     .returning({ id: profiles.id, name: profiles.name, phone: profiles.phone, email: profiles.email, role: profiles.role });
   const token = await createSession(user.id, req.headers.get("user-agent"));
   await setSessionCookie(token);
+  await syncUserToSupabaseAuth({
+    id: user.id,
+    name: user.name,
+    phone: user.phone,
+    email: user.email,
+    role: user.role,
+    password: body.password as string,
+  });
   return json({ user, token }, 201);
 });
